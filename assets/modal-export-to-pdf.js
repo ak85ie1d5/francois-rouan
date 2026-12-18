@@ -1,3 +1,5 @@
+import { getSelectedArtworks } from './selected-artworks.js';
+
 document.addEventListener('DOMContentLoaded', () => {
     if (document.querySelector('#batch-action-confirmation-title-pdf')) {
         window.EasyAdminApp = new ModalExportToPdf();
@@ -21,7 +23,7 @@ class ModalExportToPdf {
 
                 const actionElement = event.currentTarget;
                 const actionName = actionElement.textContent.trim() || actionElement.getAttribute('title');
-                const selectedItems = document.querySelectorAll('input[type="checkbox"].form-batch-checkbox:checked');
+                const selectedItems = getSelectedArtworks();
                 modalTitle.textContent = titleContentWithPlaceholders
                     .replace('%action_name%', actionName)
                     .replace('%num_items%', selectedItems.length.toString());
@@ -36,9 +38,8 @@ class ModalExportToPdf {
                         'batchActionCsrfToken': actionElement.getAttribute('data-action-csrf-token'),
                     };
 
-                    selectedItems.forEach((item, i) => {
-                        batchFormFields[`batchActionEntityIds[${i}]`] = item.value;
-                    });
+                    // A single JSON field, because PHP limits the number of fields (max_input_vars)
+                    batchFormFields['selectedArtworks'] = JSON.stringify(selectedItems);
 
                     // Add checkbox values
                     batchFormFields['includeBibliography'] = document.querySelector('#bibliography').checked;

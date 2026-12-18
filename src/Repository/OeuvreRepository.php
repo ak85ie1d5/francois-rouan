@@ -84,6 +84,10 @@ class OeuvreRepository extends ServiceEntityRepository
         return $conn->executeQuery($sql)->fetchOne();
     }
 
+    /**
+     * Return the most recent location of each artwork, based on its date, then on its id.
+     * Must stay consistent with Oeuvre::getLastOeuvreStockage().
+     */
     public function getMultipleLastLocalisation(array $ids): array
     {
         $conn = $this->getEntityManager()->getConnection();
@@ -107,9 +111,15 @@ class OeuvreRepository extends ServiceEntityRepository
                      JOIN `oeuvre_stockage` AS `os`
                           ON `os`.`oeuvre_id` = `o`.`id`
                           AND `os`.`id` = (
-                              SELECT MAX(`os2`.`id`)
+                              SELECT `os2`.`id`
                               FROM `oeuvre_stockage` AS `os2`
                               WHERE `os2`.`oeuvre_id` = `o`.`id`
+                              ORDER BY
+                                  `os2`.`first_year` DESC,
+                                  COALESCE(`os2`.`first_month`, 0) DESC,
+                                  COALESCE(`os2`.`first_day`, 0) DESC,
+                                  `os2`.`id` DESC
+                              LIMIT 1
                           )
                      LEFT JOIN `lieu` AS `l`
                                ON `os`.`lieu_id` = `l`.`id`

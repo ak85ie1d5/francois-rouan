@@ -44,9 +44,13 @@
         </header>
 
         <section class="content">
-            {% if error|default(false) %}
+            {% if not resetForm.vars.valid %}
                 <div class="w-100 alert alert-danger rounded mb-3">
-                    {{ error.messageKey|trans(error.messageData, 'security') }}
+                    {% for field in [resetForm, resetForm.plainPassword, resetForm.plainPassword.first, resetForm.plainPassword.second] %}
+                        {% for error in field.vars.errors %}
+                            <div>{{ error.message }}</div>
+                        {% endfor %}
+                    {% endfor %}
                 </div>
             {% endif %}
 

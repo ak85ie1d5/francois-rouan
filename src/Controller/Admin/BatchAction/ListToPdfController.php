@@ -17,14 +17,11 @@ class ListToPdfController extends AbstractController
 {
     private PdfExportService $pdfExportService;
 
-    private mixed $selectedArtworks;
-
     private EntityManagerInterface $entityManager;
 
     public function __construct(PdfExportService $pdfExportService, EntityManagerInterface $entityManager)
     {
         $this->pdfExportService = $pdfExportService;
-        $this->selectedArtworks = isset($_COOKIE['selectedArtworks']) ? json_decode($_COOKIE['selectedArtworks'], true, 512, JSON_THROW_ON_ERROR) : [];
         $this->entityManager = $entityManager;
     }
 
@@ -38,6 +35,7 @@ class ListToPdfController extends AbstractController
     #[Route('/list/to/zip', name: 'app_list_to_zip', methods: ['POST'])]
     public function indexZip(Request $request): Response
     {
+        $selectedArtworks = array_map('intval', json_decode($request->request->getString('selectedArtworks', '[]'), true, 512, JSON_THROW_ON_ERROR));
         $zip = new \ZipArchive();
         $zipFilename = 'export_oeuvres_' . date('Y-m-d_His') . '.zip';
         $tempDir = sys_get_temp_dir();
@@ -51,10 +49,10 @@ class ListToPdfController extends AbstractController
 
         // Une seule requête pour toutes les œuvres
         $localisations = ($includeExternal || $includeInternal)
-            ? $this->entityManager->getRepository(Oeuvre::class)->getMultipleLastLocalisation($this->selectedArtworks)
+            ? $this->entityManager->getRepository(Oeuvre::class)->getMultipleLastLocalisation($selectedArtworks)
             : [];
 
-        foreach ($this->selectedArtworks as $id) {
+        foreach ($selectedArtworks as $id) {
             $fields = $this->pdfExportService->getPdfContent($id);
 
             if ($request->request->get('includeBibliography') === 'true') {
@@ -90,16 +88,17 @@ class ListToPdfController extends AbstractController
     #[Route('/list/to/pdf', name: 'app_list_to_pdf', methods: ['POST'])]
     public function indexPdf(Request $request): Response
     {
+        $selectedArtworks = array_map('intval', json_decode($request->request->getString('selectedArtworks', '[]'), true, 512, JSON_THROW_ON_ERROR));
         $htmlContent = '';
         $includeExternal = $request->request->get('includeExternalLocation') === 'true';
         $includeInternal = $request->request->get('includeInternalLocation') === 'true';
 
         // Une seule requête pour toutes les œuvres
         $localisations = ($includeExternal || $includeInternal)
-            ? $this->entityManager->getRepository(Oeuvre::class)->getMultipleLastLocalisation($this->selectedArtworks)
+            ? $this->entityManager->getRepository(Oeuvre::class)->getMultipleLastLocalisation($selectedArtworks)
             : [];
 
-        foreach ($this->selectedArtworks as $id) {
+        foreach ($selectedArtworks as $id) {
             $fields = $this->pdfExportService->getPdfContent($id);
 
             if ($request->request->get('includeBibliography') === 'true') {

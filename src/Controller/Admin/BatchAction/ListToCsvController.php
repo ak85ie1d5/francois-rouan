@@ -13,20 +13,17 @@ class ListToCsvController extends AbstractController
 {
     private CsvExportService $csvExportService;
 
-    private mixed $selectedArtworks;
-
     public function __construct(CsvExportService $csvExportService)
     {
         $this->csvExportService = $csvExportService;
-
-        $this->selectedArtworks = isset($_COOKIE['selectedArtworks']) ? json_decode($_COOKIE['selectedArtworks'], true, 512, JSON_THROW_ON_ERROR) : [];
     }
 
     #[Route('/list/to/csv', name: 'app_list_to_csv', methods: ['POST'])]
     public function index(Request $request): Response
     {
+        $selectedArtworks = array_map('intval', json_decode($request->request->getString('selectedArtworks', '[]'), true, 512, JSON_THROW_ON_ERROR));
         $fields = ["numInventaire", "titre", "FirstMonth", "FirstYear", "SecondMonth", "SecondYear", "dimensions", "DimensionWithFrame", "description", "commentairePublic", "lastLocalisation"];
-        $csvContent = $this->csvExportService->generateCsv($this->selectedArtworks, $fields);
+        $csvContent = $this->csvExportService->generateCsv($selectedArtworks, $fields);
 
         $filename = 'export_oeuvres_'.date('Y-m-d').'.csv';
         $response = new Response($csvContent);
