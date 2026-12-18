@@ -19,6 +19,7 @@ use App\Form\Type\PrimaryMediaType;
 use App\Form\Type\StockageCollectionType;
 use App\Repository\OeuvreRepository;
 use App\Service\Options;
+use EasyCorp\Bundle\EasyAdminBundle\Collection\FieldCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Actions;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Asset;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Assets;
@@ -26,6 +27,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Filters;
 use EasyCorp\Bundle\EasyAdminBundle\Config\KeyValueStore;
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
+use EasyCorp\Bundle\EasyAdminBundle\Factory\FilterFactory;
 use EasyCorp\Bundle\EasyAdminBundle\Field\BooleanField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\ChoiceField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\CollectionField;
@@ -36,6 +38,8 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\NumericFilter;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\TextFilter;
 use EasyCorp\Bundle\EasyAdminBundle\Router\AdminUrlGenerator;
+use EasyCorp\Bundle\EasyAdminBundle\Security\Permission;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Vich\UploaderBundle\Storage\StorageInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
@@ -396,6 +400,38 @@ class OeuvreCrudController extends AbstractCrudController
                 ->allowDelete()
                 ->setEntryIsComplex(),
         ];
+    }
+
+    /**
+     * Override the index action to return, when the "allIds" parameter is present, the ids of all
+     * the artworks matching the current search and filters, whatever their page.
+     * Used by the "select all" checkbox (see assets/selection-multiple.js).
+     *
+     * @param AdminContext $context
+     * @return KeyValueStore|Response
+     */
+    public function index(AdminContext $context): KeyValueStore|Response
+    {
+        if (!$context->getRequest()->query->getBoolean('allIds')) {
+            return parent::index($context);
+        }
+
+        $this->denyAccessUnlessGranted(Permission::EA_EXECUTE_ACTION, [
+            'action' => Action::INDEX,
+            'entity' => null,
+            'entityFqcn' => $context->getEntity()->getFqcn(),
+        ]);
+
+        $fields = FieldCollection::new($this->configureFields(Crud::PAGE_INDEX));
+        $filters = $this->container->get(FilterFactory::class)->create($context->getCrud()->getFiltersConfig(), $fields, $context->getEntity());
+
+        $ids = $this->createIndexQueryBuilder($context->getSearch(), $context->getEntity(), $fields, $filters)
+            ->select('DISTINCT entity.id')
+            ->resetDQLPart('orderBy')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return new JsonResponse($ids);
     }
 
     /**
