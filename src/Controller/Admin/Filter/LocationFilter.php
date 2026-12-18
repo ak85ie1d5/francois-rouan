@@ -2,6 +2,7 @@
 
 namespace App\Controller\Admin\Filter;
 
+use App\Entity\OeuvreStockage;
 use App\Form\Type\LocationFilterType;
 use Doctrine\ORM\QueryBuilder;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Filter\FilterInterface;
@@ -29,6 +30,26 @@ class LocationFilter implements FilterInterface
 
         if ($values !== null) {
             $queryBuilder->leftJoin($filterDataDto->getEntityAlias() . '.oeuvreStockages', 'os');
+
+            // Only keep the most recent location of each artwork: no other location may be later.
+            // Must stay consistent with Oeuvre::getLastOeuvreStockage().
+            $date = '(%1$s.FirstYear * 10000 + COALESCE(%1$s.FirstMonth, 0) * 100 + COALESCE(%1$s.FirstDay, 0))';
+            $currentDate = sprintf($date, 'os');
+            $laterDate = sprintf($date, 'os_later');
+
+            $queryBuilder->andWhere(sprintf(
+                'NOT EXISTS (
+                    SELECT os_later.id
+                    FROM %s os_later
+                    WHERE os_later.oeuvre = os.oeuvre
+                    AND (%s > %s OR (%s = %s AND os_later.id > os.id))
+                )',
+                OeuvreStockage::class,
+                $laterDate,
+                $currentDate,
+                $laterDate,
+                $currentDate
+            ));
 
             if ($values->getType() !== null) {
                 $queryBuilder

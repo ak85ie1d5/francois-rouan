@@ -1,3 +1,5 @@
+import { getSelectedArtworks, setSelectedArtworks } from './selected-artworks.js';
+
 document.addEventListener('DOMContentLoaded', () => {
     if (document.querySelector('.batch-actions')) {
         new SelectionMultiple();
@@ -6,15 +8,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
 class SelectionMultiple {
     constructor() {
-        this.selectedArtworks = JSON.parse(this.#getCookie('selectedArtworks') || '[]');
+        this.selectedArtworks = getSelectedArtworks();
 
         this.#loadSelections();
         this.#getSelection();
+        this.#attachCheckAllHandler();
         this.#displayBatchActions();
         this.#attachUncheckAllHandler();
     }
 
-    // Function to load selected checkboxes from cookies
+    // Function to load selected checkboxes from the storage
     #loadSelections() {
         this.selectedArtworks.forEach(id => {
             let checkbox = document.querySelector(`.form-batch-checkbox[value="${id}"]`);
@@ -35,30 +38,66 @@ class SelectionMultiple {
         });
     }
 
-    // Function to update selection in the session
+    // Function to update selection in the storage
     #updateSelection(id, isSelected) {
         if (isSelected) {
-            this.selectedArtworks.push(id);
+            if (!this.selectedArtworks.includes(id)) {
+                this.selectedArtworks.push(id);
+            }
         } else {
             this.selectedArtworks = this.selectedArtworks.filter(item => item !== id);
         }
-        this.#setCookie('selectedArtworks', JSON.stringify(this.selectedArtworks), 1);
+        setSelectedArtworks(this.selectedArtworks);
     }
 
-    #getCookie(name) {
-        let value = `; ${document.cookie}`;
-        let parts = value.split(`; ${name}=`);
-        if (parts.length === 2) return parts.pop().split(';').shift();
-    }
-
-    #setCookie(name, value, days) {
-        let expires = "";
-        if (days) {
-            let date = new Date();
-            date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
-            expires = `; expires=${date.toUTCString()}`;
+    // Select (or deselect) the artworks of all the pages, not only those of the current one.
+    // EasyAdmin already updates the checkboxes of the current page.
+    #attachCheckAllHandler() {
+        const checkAll = document.querySelector('#form-batch-checkbox-all');
+        if (!checkAll) {
+            return;
         }
-        document.cookie = `${name}=${value || ""}${expires}; path=/`;
+
+        checkAll.addEventListener('change', async () => {
+            const isSelected = checkAll.checked;
+            const batchButtons = document.querySelectorAll('.batch-actions [data-action-batch]');
+
+            // Prevent exporting an incomplete selection while the ids are loading
+            checkAll.disabled = true;
+            batchButtons.forEach(button => button.classList.add('disabled'));
+
+            try {
+                const ids = await this.#fetchAllIds();
+
+                if (isSelected) {
+                    this.selectedArtworks = [...new Set([...this.selectedArtworks, ...ids])];
+                } else {
+                    const idsToRemove = new Set(ids);
+                    this.selectedArtworks = this.selectedArtworks.filter(id => !idsToRemove.has(id));
+                }
+                setSelectedArtworks(this.selectedArtworks);
+            } catch (e) {
+                console.error('Error loading the artworks of the other pages:', e);
+                alert("Les œuvres des autres pages n'ont pas pu être prises en compte. Seules celles de la page en cours l'ont été.");
+            } finally {
+                checkAll.disabled = false;
+                batchButtons.forEach(button => button.classList.remove('disabled'));
+            }
+        });
+    }
+
+    // Fetch the ids of all the artworks matching the current search and filters
+    async #fetchAllIds() {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('page');
+        url.searchParams.set('allIds', '1');
+
+        const response = await fetch(url, {headers: {'Accept': 'application/json'}});
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        return (await response.json()).map(String);
     }
 
     #displayBatchActions() {
@@ -93,7 +132,7 @@ class SelectionMultiple {
     // Function to clear the selection
     #clearSelection() {
         this.selectedArtworks = [];
-        this.#setCookie('selectedArtworks', JSON.stringify(this.selectedArtworks), 1);
+        setSelectedArtworks(this.selectedArtworks);
 
         let checkboxes = document.querySelectorAll('.form-batch-checkbox');
         checkboxes.forEach(checkbox => {

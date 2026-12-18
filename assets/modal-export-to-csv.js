@@ -1,3 +1,5 @@
+import { getSelectedArtworks } from './selected-artworks.js';
+
 document.addEventListener('DOMContentLoaded', () => {
     if (document.querySelector('#batch-action-confirmation-title-csv')) {
         window.EasyAdminApp = new ModalExportToCsv();
@@ -22,7 +24,7 @@ class ModalExportToCsv {
 
                 const actionElement = event.currentTarget;
                 const actionName = actionElement.textContent.trim() || actionElement.getAttribute('title');
-                const selectedItems = document.querySelectorAll('input[type="checkbox"].form-batch-checkbox:checked');
+                const selectedItems = getSelectedArtworks();
                 modalTitle.textContent = titleContentWithPlaceholders
                     .replace('%action_name%', actionName)
                     .replace('%num_items%', selectedItems.length.toString());
@@ -36,9 +38,8 @@ class ModalExportToCsv {
                         'batchActionUrl': actionElement.getAttribute('data-action-url'),
                         'batchActionCsrfToken': actionElement.getAttribute('data-action-csrf-token'),
                     };
-                    selectedItems.forEach((item, i) => {
-                        batchFormFields[`batchActionEntityIds[${i}]`] = item.value;
-                    });
+                    // A single JSON field, because PHP limits the number of fields (max_input_vars)
+                    batchFormFields['selectedArtworks'] = JSON.stringify(selectedItems);
 
                     const batchForm = document.createElement('form');
                     batchForm.setAttribute('method', 'POST');
